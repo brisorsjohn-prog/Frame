@@ -22,19 +22,16 @@ jobs:
 
       - name: Unzip project (skipped if package.json is already at the root)
         run: |
-          if [ ! -f package.json ]; then
-            zip=$(ls -1 *.zip | head -n1)
+          if [ -f package.json ]; then
+            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
+          else
+            zip=$(find . -maxdepth 2 -name '*.zip' | head -n1)
             echo "Unzipping $zip"
             mkdir -p app
             unzip -q "$zip" -d app
-          else
-            mkdir -p app
-            shopt -s extglob dotglob
-            cp -r !(app|.git) app/
+            pkg=$(find app -maxdepth 3 -name package.json -not -path '*/node_modules/*' | head -n1)
+            echo "PROJECT_DIR=$(dirname "$pkg")" >> "$GITHUB_ENV"
           fi
-          # Locate the folder that actually holds package.json
-          pkg=$(find app -maxdepth 3 -name package.json -not -path "*/node_modules/*" | head -n1)
-          echo "PROJECT_DIR=$(dirname "$pkg")" >> "$GITHUB_ENV"
 
       - uses: oven-sh/setup-bun@v2
 
