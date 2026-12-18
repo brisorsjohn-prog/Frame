@@ -20,20 +20,39 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Unzip project (skipped if package.json is already at the root)
+        run: |
+          if [ ! -f package.json ]; then
+            zip=$(ls -1 *.zip | head -n1)
+            echo "Unzipping $zip"
+            mkdir -p app
+            unzip -q "$zip" -d app
+          else
+            mkdir -p app
+            shopt -s extglob dotglob
+            cp -r !(app|.git) app/
+          fi
+          # Locate the folder that actually holds package.json
+          pkg=$(find app -maxdepth 3 -name package.json -not -path "*/node_modules/*" | head -n1)
+          echo "PROJECT_DIR=$(dirname "$pkg")" >> "$GITHUB_ENV"
+
       - uses: oven-sh/setup-bun@v2
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: bun install
 
       - name: Type check
+        working-directory: ${{ env.PROJECT_DIR }}
         run: bun run lint
 
       - name: Build (relative base so it works under /<repo>/)
+        working-directory: ${{ env.PROJECT_DIR }}
         run: bunx vite build --base=./
 
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: ${{ env.PROJECT_DIR }}/dist
 
   deploy:
     needs: build
