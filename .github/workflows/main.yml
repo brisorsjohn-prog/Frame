@@ -49,7 +49,8 @@ jobs:
       - name: Add Capacitor and create the Android project
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
-          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+          bun add @capacitor/core @capacitor/android
+          bun add -d @capacitor/cli
           npx cap init "$APP_NAME" "$APP_ID" --web-dir=dist
           npx cap add android
           npx cap sync android
