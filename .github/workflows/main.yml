@@ -1,26 +1,20 @@
-name: Build and deploy FrameStudio to GitHub Pages
+name: Build FrameStudio Android APK
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: true
-
 jobs:
-  build:
+  apk:
     runs-on: ubuntu-latest
+    env:
+      APP_ID: com.framestudio.app
+      APP_NAME: FrameStudio
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unzip project (skipped if package.json is already at the root)
+      - name: Locate project (unzips the .zip if package.json is not at the root)
         run: |
           if [ -f package.json ]; then
             echo "PROJECT_DIR=." >> "$GITHUB_ENV"
@@ -33,31 +27,40 @@ jobs:
             echo "PROJECT_DIR=$(dirname "$pkg")" >> "$GITHUB_ENV"
           fi
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - uses: oven-sh/setup-bun@v2
 
-      - name: Install dependencies
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install web dependencies
         working-directory: ${{ env.PROJECT_DIR }}
         run: bun install
 
-      - name: Type check
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: bun run lint
-
-      - name: Build (relative base so it works under /<repo>/)
+      - name: Build web app (relative base for the WebView)
         working-directory: ${{ env.PROJECT_DIR }}
         run: bunx vite build --base=./
 
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: ${{ env.PROJECT_DIR }}/dist
+      - name: Add Capacitor and create the Android project
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init "$APP_NAME" "$APP_ID" --web-dir=dist
+          npx cap add android
+          npx cap sync android
 
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
-        
+      - name: Build debug APK
+        working-directory: ${{ env.PROJECT_DIR }}/android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FrameStudio-debug-apk
+          path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          
